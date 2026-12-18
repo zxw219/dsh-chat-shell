@@ -1,6 +1,6 @@
 {
   "name": "dsh-chat-shell",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Chat/Harness switch for DeepSeek Harness: embed DeepSeek, Doubao or ChatGPT in the whole window, and switch back to Harness in one click.",
   "keywords": [
     "dsh",
@@ -15,6 +15,9 @@
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
+  "scripts": {
+    "test": "node --test"
+  },
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js"
@@ -37,10 +40,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lxg103/dsh-chat-shell.git"
+    "url": "git+https://github.com/zxw219/dsh-chat-shell.git"
   },
-  "bugs": {
-    "url": "https://github.com/lxg103/dsh-chat-shell/issues"
-  },
-  "homepage": "https://github.com/lxg103/dsh-chat-shell#readme"
+  "homepage": "https://github.com/zxw219/dsh-chat-shell#readme"
 }

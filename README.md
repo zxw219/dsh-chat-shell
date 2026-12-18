@@ -9,7 +9,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue.svg">
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20desktop-0ea5e9">
   <img alt="build" src="https://img.shields.io/badge/build-none%20(plain%20ES%20modules)-22c55e">
-  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.x%20desktop-4f46e5">
+  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20desktop-4f46e5">
 </p>
 
 ![Chat and Harness in one title bar](docs/titlebar.svg)
@@ -54,38 +54,21 @@ Both sides stay alive. Switching is a fade, not a page load:
 | **Follows the theme** | Light and dark are detected from the live page and re-applied whenever the app theme changes. |
 | **Fails soft** | On a browser-hosted DSH (no desktop bridge) the switch simply hides itself instead of breaking the page. |
 
-## Requirements
+## Compatibility and installation
 
-* **DeepSeek Harness desktop** 0.2.x — the embedded browser is provided by the
-  Electron shell and does not exist in `dsh web`.
-* Windows (the desktop build this was developed and tested against).
+This is a fork of [lxg103/dsh-chat-shell](https://github.com/lxg103/dsh-chat-shell).
+Version **0.5.3** targets DeepSeek Harness **0.3.0-rc.4** on Windows. It was
+tested with the rc.4 client module loader and simulated WebViews. Live website
+sign-in and native shortcut delivery still need desktop verification.
 
-## Install
+In the DSH desktop plugin manager, add `https://github.com/zxw219/dsh-chat-shell`
+or the local repository directory. After updating, check that the installed
+version is **0.5.3**. The bundle already registers `chat-shell` through its
+`cordis.patch.yml`.
 
-### With the plugin market / CLI
-
-```bash
-dsh plugin add dsh-chat-shell
-```
-
-### Manually (local folder)
-
-1. Copy this folder into the profile's `node_modules`:
-
-   ```
-   %USERPROFILE%\.dsh\profiles\desktop\node_modules\dsh-chat-shell
-   ```
-
-2. Add the plugin to the profile patch, `…\profiles\desktop\cordis.patch.yml`:
-
-   ```yaml
-   - insert:
-       - id: chat-shell
-         name: dsh-chat-shell
-   ```
-
-3. Save. The desktop app hot-reloads the plugin graph, so the switch appears
-   without restarting; if it does not, restart the app once.
+Independent windows opened with `?conversation=…` start in Harness. They never
+auto-load the primary window's Chat site. You can still switch manually. New
+sites are shared, while the primary window keeps its own mode and selection.
 
 ## Use
 
@@ -108,56 +91,36 @@ The plugin keeps exactly one preference key in `localStorage`:
 To reset everything, run `localStorage.removeItem("dsh-chat-shell:state")` in the
 app's devtools and reload.
 
-## Staying logged in (optional)
+## Sign-in and restarts
 
-Out of the box the embedded browsers use an **in-memory** session partition, so
-every restart of the app logs you out again. That is a property of the shell, not
-of this plugin.
+The desktop shell uses an in-memory session partition for each site. Retries
+reuse the same partition. Exiting DSH completely can require signing in again.
+Chat Shell itself leaves `app.asar` untouched.
 
-`scripts/patch-persistent-login.mjs` fixes it with a **one-line change** to the
-shell, made on a copy, with the original archive kept for rollback:
-
-```
-- partition = `dsh-sidebar-browser-${randomUUID()}`;
-+ partition = `persist:dsh-sidebar-browser-${createHash("sha1").update(workspace)…}`;
-```
-
-```bash
-node scripts/patch-persistent-login.mjs status     # is the shell patched?
-node scripts/patch-persistent-login.mjs build      # extract + patch (no swap)
-node scripts/patch-persistent-login.mjs apply      # prepare the swap…
-# …then double-click apply-patch.cmd and quit DSH (应用 → 退出)
-```
-
-Read **[docs/persistent-login.md](docs/persistent-login.md)** before running it:
-it edits the installed application, it is Windows-only, and a DSH update
-overwrites it (re-run `build` + `apply` afterwards). The plugin works without it.
+The [legacy login patch](docs/persistent-login.md) swaps the application
+archive for an unpacked directory. This conflicts with the 0.3 conversation
+window adapter's install and rollback process. The optional script now limits
+`build` and `apply` to 0.2.x. On 0.3, use the plugin on its own.
 
 ## Limits worth knowing
 
 * **Desktop only.** The switch needs the desktop bridge `dshDesktop.browser`,
   which the browser-hosted DSH does not expose. The plugin detects this and stays
   out of the way.
-* **The bridge is not a documented API.** It is a stable-looking internal
-  contract of the 0.2.x shell; a future DSH release may rename it. If that
-  happens the switch hides itself rather than throwing.
+* **The desktop bridge is internal.** On 0.3.0-rc.4 it uses protocol 1. The
+  switch hides if lease acquisition or release is unavailable.
+* **Website URLs** must use HTTP(S) and contain no username or password.
 * **The embedded browser is locked down by the shell** — no downloads, no
   permission prompts, no nested webviews, no HTTP authentication dialogs. That is
   deliberate and this plugin does not try to relax it.
-* **Some sites may notice the embedded browser.** DeepSeek, Doubao and ChatGPT
-  all render and accept input today; a site that blocks automation will show its
-  own notice, which no plugin-side workaround should try to defeat.
+* **Some sites restrict embedded browsers.** Website policies may affect
+  rendering, sign-in and redirects.
 * **One window per site is not on the roadmap** — each site is a single tab.
 
 ## Uninstall
 
-1. Remove the `chat-shell` entry from `cordis.patch.yml` (or run
-   `dsh plugin remove dsh-chat-shell`).
-2. Delete `…\profiles\desktop\node_modules\dsh-chat-shell`.
-3. If you applied the optional shell patch, run
-   `node scripts/patch-persistent-login.mjs restore` first — otherwise the
-   patched shell keeps loading, which is harmless but no longer updated by the
-   plugin's uninstall.
+Remove `dsh-chat-shell` in the desktop plugin manager. If you used the legacy
+login patch on DSH 0.2.x, [restore the archive](docs/persistent-login.md) first.
 
 ## How it works
 
@@ -177,11 +140,12 @@ overwrites it (re-run `build` + `apply` afterwards). The plugin works without it
   ```js
   const { lease, partition } = await window.dshDesktop.browser.acquire("chat-shell:" + site.id);
   const view = document.createElement("webview");
+  view.setAttribute("data-sidebar-browser-frame", "webview");
   view.setAttribute("name", lease);
   view.setAttribute("partition", partition);
   view.setAttribute("allowpopups", "");
   view.setAttribute("src", "about:blank#" + lease);
-  view.addEventListener("dom-ready", () => view.loadURL(site.url));
+  view.addEventListener("dom-ready", () => view.loadURL(site.url), { once: true });
   ```
 
   The shell only attaches a webview whose `src` is `about:blank#<lease>` and
@@ -196,18 +160,16 @@ overwrites it (re-run `build` + `apply` afterwards). The plugin works without it
 
 ## Development
 
-The package is plain JavaScript, aimed at the browser. There is nothing to
-compile:
+Use Node.js 20 or later. No install or build step is needed.
 
 ```bash
-node --check lib/client.js                    # syntax only
+node --check lib/client.js
+node --test
 node scripts/patch-persistent-login.mjs status
 ```
 
-To iterate: edit `lib/client.js` in your profile's `node_modules`, save, and the
-desktop app reloads the plugin graph. The file is UTF-8 and contains Chinese
-labels inline — edit it with a UTF-8 aware editor (PowerShell `Set-Content`
-will corrupt it).
+Set `DSH_EXTRACTED_ROOT` to a trusted local extraction of the desktop archive
+before running `node --test` to include the real DSH client loader import test.
 
 ## License
 

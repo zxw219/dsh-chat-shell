@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.3]
+
+### Changed
+
+- Updated the Windows desktop integration for DSH 0.3.0-rc.4. WebViews use
+  the native shortcut marker and the title bar respects the shell height.
+- Independent conversation windows start in Harness without restoring the
+  primary window's Chat site or changing its selected mode.
+- Restricted the optional archive-swapping login patch to DSH 0.2.x.
+
+### Fixed
+
+- Preserve the session partition on retry. Ignore failed subframes and stale
+  events from retired guests. Release late and crashed leases.
+- Keep the retry overlay visible after failed navigation and validate site URLs
+  before saving them. Restore theme changes and compact title-bar spacing.
+
 ## [0.5.2]
 
 ### Changed

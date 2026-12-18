@@ -8,7 +8,7 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-blue.svg">
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20desktop-0ea5e9">
   <img alt="build" src="https://img.shields.io/badge/build-none%20(plain%20ES%20modules)-22c55e">
-  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.x%20desktop-4f46e5">
+  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.3.0--rc.4%20desktop-4f46e5">
 </p>
 
 ![一个标题栏里的 Chat 与 Harness](docs/titlebar.svg)
@@ -51,36 +51,20 @@ Harness                            Chat
 | **跟随主题** | 从当前页面实时取色，App 换主题时自动重算，深色浅色都对。 |
 | **优雅降级** | 浏览器版 DSH 没有桌面桥时，开关自己隐藏，不影响页面。 |
 
-## 环境要求
+## 兼容性与安装
 
-* **DeepSeek Harness 桌面版** 0.2.x —— 内嵌浏览器由 Electron 外壳提供，`dsh web` 里没有。
-* Windows（本插件的开发与测试平台）。
+本仓库是 [lxg103/dsh-chat-shell](https://github.com/lxg103/dsh-chat-shell) 的分支。
+0.5.3 对照 Windows 版 DeepSeek Harness **0.3.0-rc.4** 的客户端加载器和桌面桥适配。
+已通过加载器导入和模拟 WebView 测试。实际网站登录和原生快捷键仍需在桌面端验收。
 
-## 安装
+在 DSH 桌面版的插件管理中选择「添加插件」，填入本仓库地址
+`https://github.com/zxw219/dsh-chat-shell`，也可以指定本地仓库目录。
+已安装的用户请在插件管理中核对更新后的版本为 **0.5.3**。不要再手动重复注册
+`chat-shell`，安装包已包含 `cordis.patch.yml`。
 
-### 通过插件市场 / CLI
-
-```bash
-dsh plugin add dsh-chat-shell
-```
-
-### 手动（本地目录）
-
-1. 把本目录复制到 profile 的 `node_modules` 里：
-
-   ```
-   %USERPROFILE%\.dsh\profiles\desktop\node_modules\dsh-chat-shell
-   ```
-
-2. 在 `…\profiles\desktop\cordis.patch.yml` 里追加：
-
-   ```yaml
-   - insert:
-       - id: chat-shell
-         name: dsh-chat-shell
-   ```
-
-3. 保存。桌面端会热重载插件图，开关直接出现；若没出现，重启一次应用。
+用独立对话窗口打开指定会话时，`?conversation=…` 窗口默认进入 Harness，
+不会自动打开主窗口上次使用的网站。仍可手动切换到 Chat。
+新添加的站点会共享，主窗口的上次模式和站点选择保持独立。
 
 ## 使用
 
@@ -103,47 +87,30 @@ dsh plugin add dsh-chat-shell
 想重置，在应用开发者工具里执行 `localStorage.removeItem("dsh-chat-shell:state")`
 后重载即可。
 
-## 保持登录状态（可选）
+## 登录状态
 
-默认情况下内嵌浏览器使用的是**内存**会话分区，所以每次重启应用都要重新登录 ——
-这是外壳的行为，不是插件的行为。
+每个站点使用独立的内存分区。切换界面和失败重试会复用同一分区，完全退出
+DSH 后可能需要重新登录。Chat Shell 本身不改写 `app.asar`。
 
-`scripts/patch-persistent-login.mjs` 用**一行改动**把它修好：改动打在解包出来的副本
-上，原压缩包原样保留，随时可回滚。
-
-```
-- partition = `dsh-sidebar-browser-${randomUUID()}`;
-+ partition = `persist:dsh-sidebar-browser-${createHash("sha1").update(workspace)…}`;
-```
-
-```bash
-node scripts/patch-persistent-login.mjs status     # 外壳是否已打补丁
-node scripts/patch-persistent-login.mjs build      # 解包 + 打补丁（不换文件）
-node scripts/patch-persistent-login.mjs apply      # 准备换文件…
-# …然后双击 apply-patch.cmd，并在应用里「应用 → 退出」
-```
-
-动手之前请先读 **[docs/persistent-login.md](docs/persistent-login.md)**：它会修改已安装
-的应用、只支持 Windows，而且 DSH 升级会覆盖它（升级后重跑 `build` + `apply`）。
-不打这个补丁，插件本身照常工作，只是重启后要重新登录。
+[旧版登录补丁](docs/persistent-login.md) 会将应用归档替换为解包目录，
+与 0.3 系列的独立窗口适配和回滚方式冲突。脚本只允许在 0.2.x 上执行
+`build` 和 `apply`，0.3 系列请直接使用插件。
 
 ## 已知限制
 
 * **仅桌面版。** 开关依赖桌面桥 `dshDesktop.browser`，浏览器版 DSH 不提供；插件会
   检测到这一点并自动隐藏。
-* **这个桥不是公开 API。** 它是 0.2.x 外壳里一个看起来稳定的内部契约，将来可能改名。
-  真发生了，开关会隐藏自己，而不是把页面搞崩。
+* **桌面桥属于内部 API。** 0.3.0-rc.4 仍使用协议 1。缺少租约申请或释放方法时，开关会隐藏。
+* **网址限制。** 支持 HTTP(S)，拒绝带用户名或密码的 URL。
 * **内嵌浏览器由外壳上锁** —— 不下载、不弹权限、不允许嵌套 webview、不弹 HTTP 认证框。
   这是刻意的，本插件不会去放松它。
-* **站点可能识别内嵌浏览器。** DeepSeek、豆包、ChatGPT 目前都能正常渲染与输入；如果
-  某个站点弹出自动化提示，那是它自己的策略，插件不应绕过。
+* **网站兼容性。** 个别站点可能限制内嵌浏览器，登录和跳转也受站点策略影响。
 * **不做多开分屏** —— 每个站点一个标签页。
 
 ## 卸载
 
-1. 从 `cordis.patch.yml` 里删掉 `chat-shell` 那条（或 `dsh plugin remove dsh-chat-shell`）。
-2. 删除 `…\profiles\desktop\node_modules\dsh-chat-shell`。
-3. 如果打过可选的壳补丁，先执行 `node scripts/patch-persistent-login.mjs restore`。
+在 DSH 插件管理中移除 `dsh-chat-shell`。如果在 0.2.x 上使用过旧版登录补丁，
+先按[旧版回滚说明](docs/persistent-login.md)恢复原始应用归档。
 
 ## 实现要点
 
@@ -156,16 +123,17 @@ node scripts/patch-persistent-login.mjs apply      # 准备换文件…
 * 挂载时它不往 slot 树里注册任何东西，而是往 `document.body` 里画三个元素 —— 全屏面板、
   站点按钮、开关 —— 用 `z-index` 盖在外壳之上，并用 `-webkit-app-region: no-drag`
   保证标题栏仍然可点。
-* 每个站点是一个 `<webview>`，创建方式与内置侧栏浏览器完全一致：
+* 每个站点是一个 `<webview>`，通过内置侧栏浏览器使用的桌面接口创建。
 
   ```js
   const { lease, partition } = await window.dshDesktop.browser.acquire("chat-shell:" + site.id);
   const view = document.createElement("webview");
+  view.setAttribute("data-sidebar-browser-frame", "webview");
   view.setAttribute("name", lease);
   view.setAttribute("partition", partition);
   view.setAttribute("allowpopups", "");
   view.setAttribute("src", "about:blank#" + lease);
-  view.addEventListener("dom-ready", () => view.loadURL(site.url));
+  view.addEventListener("dom-ready", () => view.loadURL(site.url), { once: true });
   ```
 
   外壳只接受 `src` 为 `about:blank#<lease>` 的 webview，并会自己覆盖 web preferences，
@@ -176,18 +144,18 @@ node scripts/patch-persistent-login.mjs apply      # 准备换文件…
 
 </details>
 
-## 开发
+## 开发与验证
 
-纯 JavaScript，面向浏览器，没有编译环节：
+使用 Node.js 20 或更新版本，无需构建或安装依赖。
 
-```bash
-node --check lib/client.js                    # 只做语法检查
+```powershell
+node --check lib/client.js
+node --test
 node scripts/patch-persistent-login.mjs status
 ```
 
-调试方式：直接改 profile `node_modules` 里的 `lib/client.js`，保存后桌面端会热重载插件图。
-文件是 UTF-8 且内联中文标签 —— 请用能正确处理 UTF-8 的编辑器（PowerShell 的
-`Set-Content` 会把它写坏）。
+将环境变量 `DSH_EXTRACTED_ROOT` 指向可信的本地 DSH 解包根目录后运行
+`node --test`，会额外用该版本的真实客户端加载器导入插件。
 
 ## 许可
 

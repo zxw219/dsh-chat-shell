@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dsh-chat-shell — optional shell patch.
+ * dsh-chat-shell — optional shell patch for legacy DSH 0.2.x only.
  *
  * ★ What it changes
  *   The DSH desktop shell gives every embedded browser a session partition named
@@ -86,6 +86,35 @@ function readIndex(asarPath) {
     fs.closeSync(fd);
     throw error;
   }
+}
+
+// Refuse unsupported versions before touching app.next or preparing a swap.
+// DSH 0.3 adapters can own app.asar. Replacing it with a directory breaks
+// their version checks and rollback procedure even if the anchor still matches.
+function archiveVersion() {
+  const { fd, header, dataOffset } = readIndex(ASAR);
+  try {
+    const entry = header.files?.["package.json"];
+    if (!entry || entry.unpacked || !Number.isSafeInteger(entry.size) ||
+        entry.size < 1 || entry.size > 1024 * 1024 || !/^\d+$/.test(entry.offset)) {
+      throw new Error("Cannot identify DSH from app.asar/package.json.");
+    }
+    const buf = Buffer.alloc(entry.size);
+    if (fs.readSync(fd, buf, 0, buf.length, dataOffset + Number(entry.offset)) !== buf.length) {
+      throw new Error("Truncated app.asar/package.json.");
+    }
+    return JSON.parse(buf.toString("utf8")).version;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function requireLegacyShell() {
+  const version = archiveVersion();
+  if (typeof version !== "string" || !/^0\.2\.\d+(?:[-+]|$)/.test(version)) {
+    throw new Error(`The optional login patch supports DSH 0.2.x only. Detected ${version}. Chat Shell works without the patch.`);
+  }
+  return version;
 }
 
 function walkEntries(node, prefix, out) {
@@ -289,8 +318,10 @@ function installedMarker() {
 async function cmdStatus() {
   const asarPresent = fs.existsSync(ASAR);
   const marker = installedMarker();
+  const shellVersion = asarPresent ? archiveVersion() : marker?.shellVersion;
   console.log(JSON.stringify({
     resources: RESOURCES,
+    shellVersion,
     appAsarPresent: asarPresent,
     appAsarSize: asarPresent ? fs.statSync(ASAR).size : null,
     appDirPresent: fs.existsSync(APP_DIR),
@@ -308,9 +339,9 @@ async function cmdBuild() {
   if (!fs.existsSync(ASAR)) {
     throw new Error(`no ${ASAR}. Either DSH was already patched (run status) or --resources is wrong.`);
   }
+  requireLegacyShell();
   if (fs.existsSync(NEXT_DIR)) {
-    console.log(`removing stale ${NEXT_DIR}`);
-    fs.rmSync(NEXT_DIR, { recursive: true, force: true });
+    throw new Error(`${NEXT_DIR} already exists. Inspect it and move it aside before building.`);
   }
   const size = fs.statSync(ASAR).size;
   console.log(`extracting app.asar (${(size / 1048576).toFixed(1)} MiB) -> app.next`);
@@ -349,10 +380,15 @@ async function cmdBuild() {
 }
 
 async function cmdApply() {
+  const version = requireLegacyShell();
   if (!fs.existsSync(path.join(NEXT_DIR, "package.json"))) {
     throw new Error(`${NEXT_DIR} is missing; run build first.`);
   }
+  const marker = JSON.parse(fs.readFileSync(path.join(NEXT_DIR, MARKER), "utf8"));
   const expectedSize = fs.statSync(ASAR).size;
+  if (marker.id !== PATCH_ID || marker.shellVersion !== version || marker.asar?.size !== expectedSize) {
+    throw new Error("app.next does not match the installed DSH build. Nothing changed.");
+  }
   return prepareHandoff("apply", expectedSize);
 }
 
@@ -373,6 +409,7 @@ function prepareHandoff(mode, expectedSize) {
     `$StatePath = ${literal(statePath)}`,
     `$Mode = ${literal(mode)}`,
     `$ExpectedSize = ${expectedSize}`,
+    "$TimeoutSeconds = 21600",
     "",
   ].join("\n");
   // Windows PowerShell reads .ps1 as ANSI unless it starts with a BOM, and the

@@ -1,4 +1,9 @@
-# Keeping AI-website logins across restarts (optional)
+# Keeping AI-website logins across restarts (legacy DSH 0.2.x only)
+
+> **DSH 0.3 users** can run Chat Shell directly. Do not use old patch launchers
+> after updating. This optional script replaces the whole application archive
+> with a directory, which conflicts with the conversation-window adapter.
+> `build` and `apply` now check the installed archive version first.
 
 > **Short version.** The desktop shell gives every embedded browser an
 > **in-memory** session partition, so a restart logs you out. One line in the
@@ -111,10 +116,10 @@ does; the `.bak` is the only file you must not throw away.
 
 ## 5. After a DSH update
 
-An update reinstalls `app.asar` and drops the `resources\app` directory, so the
-patch is gone — the plugin itself is unaffected. Re-run `build` + `apply`.
-If the new shell changed the anchor line, `build` stops and says so instead of
-guessing; check the "What the script does" section and adjust the anchor.
+After an update, check the installed version with `status`. Leave the stock
+archive in place on 0.3 and later. Old launchers and staged files target
+the previous shell and must not be reused. On 0.2.x, inspect any existing
+`app.next` and move it aside before making another build.
 
 ## 6. Caveats
 
